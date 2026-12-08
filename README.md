@@ -3,6 +3,8 @@ SimplePints is a digital taplist, created just for the home brewer. Display your
 
 __Licensing:__
 
+	Copyright (C) 2020-2026 Brian C Thompson
+
 	GNU GENERAL PUBLIC LICENSE
 	Version 3, 29 June 2007
 	
