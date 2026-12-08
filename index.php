@@ -34,6 +34,9 @@
 	$WebsiteUrl = 16;
 	$beersFile= 17;
 	$sytleSheet = 18;
+	$BeerLabelSize = 19;
+	$UseBeerHistory = 20;
+	// Row 21 is beerhistoryFile (beer_history.csv), read by position.
 
 
 	//require_once __DIR__.'/includes/config.php';
@@ -127,6 +130,45 @@
 
 	function sp_num($value) {
 		return (is_numeric($value) ? (float)$value : 0.0);
+	}
+
+	// SRM above 40 is drawn as SRM 40. Values in $lookup were already validated as R,G,B.
+	function sp_srm_color($lookup, $srm) {
+		if (!is_array($lookup) || count($lookup) === 0) {
+			return '';
+		}
+		$key = $srm;
+		$capped = (is_numeric($srm) && (float)$srm > 40);
+		if ($capped) {
+			$key = '40';
+		}
+		if (isset($lookup[$key]) && is_string($lookup[$key]) && $lookup[$key] !== '') {
+			return $lookup[$key];
+		}
+		if ($capped) {
+			$closest = '';
+			$closestDist = null;
+			foreach ($lookup as $candidate => $rgb) {
+				if (!is_numeric($candidate) || !is_string($rgb) || $rgb === '') {
+					continue;
+				}
+				$dist = abs((float)$candidate - 40);
+				if ($closestDist === null || $dist < $closestDist) {
+					$closestDist = $dist;
+					$closest = $rgb;
+				}
+			}
+			return $closest;
+		}
+		return '';
+	}
+
+	function sp_label_height($config, $index) {
+		$height = (isset($config[$index]) ? (int)$config[$index] : 0);
+		if ($height <= 0) {
+			return 200;
+		}
+		return $height;
 	}
 	
 	// Setup array for all the beers that will be contained in the list
@@ -225,57 +267,24 @@
 	}
 
 
-	//function modified from  http://brew-engine.com/js/beer_color_calculator.js
-	function srmToRGB(int $srm) {
-		// Returns an RGB value based on SRM
-		//echo $srm;
-		$r=0;
-		$g=0;
-		$b=0;
-	
-		if ($srm>=0 && $srm<=1) {
-			$r = 240;
-			$g = 239;
-			$b = 181;
-		} else if ($srm>1 && $srm<=2) {
-			$r = 233;
-			$g = 215;
-			$b = 108;
-		} else if ($srm>2) {
-			// Set red decimal
-			if ($srm<70.6843) {        
-				$r = 243.8327-6.4040*$srm+0.0453*$srm*$srm;
-			} else {
-				$r = 17.5014;
-			}
-			// Set green decimal
-			if ($srm<35.0674) {
-				$g = 230.929-12.484*$srm+0.178*$srm*$srm;
-			} else {
-				$g = 12.0382;
-			}
-			// Set blue decimal
-			if ($srm<4) {
-				$b = -54*$srm+216;
-			} else if ($srm>=4 && $srm<7) {
-				$b = 0;
-			} else if ($srm>=7 && $srm<9) {
-				$b = 13*$srm-91;
-			} else if ($srm>=9 && $srm<13) {
-				$b = 2*$srm+8;
-			} else if ($srm>=13 && $srm<17) {
-				$b = -1.5*$srm+53.5;
-			} else if ($srm>=17 && $srm<22) {
-				$b = 0.6*$srm+17.8;
-			} else if ($srm>=22 && $srm<27) {
-				$b = -2.2*$srm+79.4;
-			} else if ($srm>=27 && $srm<34) {
-				$b = -0.4285*$srm + 31.5714;
-			} else {
-				$b = 17;
-			}
+	function srmToRGB($srm) {
+		// Live exponential SRM fallback, used when UseColorsXML is off.
+		if ($srm === null || $srm === '') {
+			$srm = 0.0;
+		} else {
+			$srm = (float)$srm;
 		}
-		return $r.",".$g.",".$b;
+		if ($srm == 0) {
+			return '255,255,255';
+		} else if ($srm <= 1) {
+			return '248,238,230';
+		} else if ($srm > 30) {
+			return '16,11,10';
+		}
+		$r = (int)round(240 * exp(-0.055 * $srm) + 12);
+		$g = (int)round(250 * exp(-0.075 * $srm) + 8);
+		$b = (int)round(140 * exp(-0.12 * $srm) + 8);
+		return $r.','.$g.','.$b;
 	}
 	
 	
@@ -320,6 +329,9 @@
 								echo e($config[$HeaderText]);
 						?>
 					</h1>
+					<?php if(!empty($config[$UseBeerHistory])) { ?>
+					<a href="<?php echo e(sp_href($config[$WebsiteUrl].'simplepints/PintLog.php')); ?>">Pint Log</a>
+					<?php } ?>
 				</div>
 				<div class="HeaderRight">
                  <table cellspacing="0">
@@ -389,7 +401,7 @@
                                         <?php if($config[$ShowBeerLabel]){ 
                                         	echo '<img src="';
 											echo e(sp_usr_file($beer['label'])); 
-											echo '" height="200" alt="Beerl Label">';
+											echo '" height="' . sp_label_height($config, $BeerLabelSize) . '" alt="Beerl Label">';
 										}?>
 									</td>
 								<?php } ?>
@@ -398,15 +410,15 @@
 									<td class="srm">
 										<h3><?php echo e($beer['og']); ?> OG</h3>
 										<h3><?php echo e($beer['fg']); ?> FG</h3>
-                                        <!--- <h3><?php echo e($beer['srm'] . " RGB:" . (isset($SRMlookup[$beer['srm']]) ? $SRMlookup[$beer['srm']] : '')); ?> FG</h3>  --->
+                                        <!--- <h3><?php echo e($beer['srm'] . " RGB:" . sp_srm_color(isset($SRMlookup) ? $SRMlookup : array(), $beer['srm'])); ?> FG</h3>  --->
 										<div class="srm-container">
 											<div class="srm-indicator" style="background-color: rgb(<?php 
 											//echo $beer['srmRgb'] != "" ? $beer['srmRgb'] : "0,0,0" 
                                            if($config[$UseColorsXML]) { 
-											  echo e(isset($SRMlookup[$beer['srm']]) ? $SRMlookup[$beer['srm']] : '');
+											  echo e(sp_srm_color(isset($SRMlookup) ? $SRMlookup : array(), $beer['srm']));
 										   }
 										   else { 
-										   	echo e(srmToRGB((int)$beer['srm']));
+											  echo e(srmToRGB($beer['srm']));
 										   }
 													?>)"></div>
 											<div class="srm-stroke"></div> 
