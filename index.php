@@ -1,4 +1,13 @@
 <?php
+/*
+ * Copyright (C) 2020-2026 Brian C Thompson
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ */
 
 	global $link;	
 	//require_once __DIR__.'/includes/config_names.php';
@@ -25,6 +34,9 @@
 	$WebsiteUrl = 16;
 	$beersFile= 17;
 	$sytleSheet = 18;
+	$BeerLabelSize = 19;
+	$UseBeerHistory = 20;
+	// Row 21 is beerhistoryFile (beer_history.csv), read by position.
 
 
 	//require_once __DIR__.'/includes/config.php';
@@ -32,15 +44,145 @@
 	
 	//This can be used to choose between CSV or MYSQL DB
 	$db = false;
+
+	// Keep PHP warnings out of the HTML response. php-fpm still logs them.
+	ini_set('display_errors', '0');
+	ini_set('html_errors', '0');
+
+	function e($value) {
+		return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
+	}
+
+	function sp_fail() {
+		if (!headers_sent()) {
+			http_response_code(500);
+			header('Content-Type: text/plain; charset=UTF-8');
+		}
+		echo 'The tap list is unavailable.';
+		exit;
+	}
+
+	// http(s) and same-site relative links only. Rejects javascript: and other schemes.
+	function sp_href($url) {
+		$url = trim((string)$url);
+		if ($url === '' || preg_match('/[\x00-\x1F\x7F]/', $url)) {
+			return '';
+		}
+		if (preg_match('/\A[a-z][a-z0-9+.-]*:/i', $url)) {
+			if (!preg_match('/\Ahttps?:\/\//i', $url)) {
+				return '';
+			}
+		}
+		if (strncmp($url, '//', 2) === 0 || strpos($url, '\\') !== false) {
+			return '';
+		}
+		return $url;
+	}
+
+	// Single filename inside usr/. Rejects directory traversal.
+	function sp_usr_file($name) {
+		$name = (string)$name;
+		if ($name === '' || $name === '.' || $name === '..') {
+			return '';
+		}
+		if (strpbrk($name, "/\\\0\"'<>?#") !== false || strpos($name, '..') !== false) {
+			return '';
+		}
+		if (preg_match('/[\x00-\x1F\x7F]/', $name)) {
+			return '';
+		}
+		return 'usr/' . $name;
+	}
+
+	function sp_open_csv($path) {
+		if ($path === '' || !is_file($path) || !is_readable($path)) {
+			return false;
+		}
+		$root = realpath('usr');
+		$real = realpath($path);
+		if ($root === false || $real === false) {
+			return false;
+		}
+		$prefix = rtrim($root, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+		if (strncmp($real, $prefix, strlen($prefix)) !== 0) {
+			return false;
+		}
+		return fopen($real, 'r');
+	}
+
+	function sp_css_percent($value, $max) {
+		$raw = (string)$value;
+		if (preg_match('/\A[0-9]+(?:\.[0-9]+)?\z/', $raw)) {
+			$n = (float)$raw;
+			if ($n >= 0 && $n <= $max) {
+				return $raw;
+			}
+			if ($n > $max) {
+				return (string)(int)$max;
+			}
+		}
+		return '0';
+	}
+
+	function sp_col($data, $index) {
+		return (isset($data[$index]) ? $data[$index] : '');
+	}
+
+	function sp_num($value) {
+		return (is_numeric($value) ? (float)$value : 0.0);
+	}
+
+	// SRM above 40 is drawn as SRM 40. Values in $lookup were already validated as R,G,B.
+	function sp_srm_color($lookup, $srm) {
+		if (!is_array($lookup) || count($lookup) === 0) {
+			return '';
+		}
+		$key = $srm;
+		$capped = (is_numeric($srm) && (float)$srm > 40);
+		if ($capped) {
+			$key = '40';
+		}
+		if (isset($lookup[$key]) && is_string($lookup[$key]) && $lookup[$key] !== '') {
+			return $lookup[$key];
+		}
+		if ($capped) {
+			$closest = '';
+			$closestDist = null;
+			foreach ($lookup as $candidate => $rgb) {
+				if (!is_numeric($candidate) || !is_string($rgb) || $rgb === '') {
+					continue;
+				}
+				$dist = abs((float)$candidate - 40);
+				if ($closestDist === null || $dist < $closestDist) {
+					$closestDist = $dist;
+					$closest = $rgb;
+				}
+			}
+			return $closest;
+		}
+		return '';
+	}
+
+	function sp_label_height($config, $index) {
+		$height = (isset($config[$index]) ? (int)$config[$index] : 0);
+		if ($height <= 0) {
+			return 200;
+		}
+		return $height;
+	}
 	
 	// Setup array for all the beers that will be contained in the list
 	$beers = array();
 	
 	// read in config file info into arrays
-	$handle = fopen($usrPath.$configFile, "r");
+	$handle = sp_open_csv($usrPath.$configFile);
+	if ($handle === false) {
+		sp_fail();
+	}
+	$config = array();
 	$configPos = 0;
 	while (($data = fgetcsv($handle, 1000, ",")) !== FALSE) {
-			$config[$configPos] = $data[1];
+			$config[$configPos] = sp_col($data, 1);
 			//echo "configPos: ".$configPos."     FileLabel: ".$data[0]."         File Value: ".$data[1]."         Config  Value: ".$config[$configPos]."<br>";
 			//echo "Array Test, ShowKegCol pos= ".$ShowKegCol."       Value = ".$config[$ShowKegCol]."<br>";
 
@@ -59,20 +201,23 @@
 	// writes csv info into arrays		
    //$beersurl = "beers.csv";
 	//$handle = fopen($beersurl, "r");		
-	$handle = fopen($usrPath. $config[$beersFile], "r");
+	$handle = sp_open_csv(sp_usr_file(isset($config[$beersFile]) ? $config[$beersFile] : ''));
+	if ($handle === false) {
+		sp_fail();
+	}
 	while (($data = fgetcsv($handle, 1000, ",")) !== FALSE) {
 			
 			$beeritem = array(
-				"id" => $data[0],
-				"onTapNumber" => $data[1],
-				"beername" => $data[2],
-				"style" => $data[3],
-				"notes" => $data[4],
-				"og" => $data[5],
-				"fg" => $data[6],
-				"srm" => $data[7],
-				"ibu" => $data[8],
-				"label" => $data[9],
+				"id" => sp_col($data, 0),
+				"onTapNumber" => sp_col($data, 1),
+				"beername" => sp_col($data, 2),
+				"style" => sp_col($data, 3),
+				"notes" => sp_col($data, 4),
+				"og" => sp_col($data, 5),
+				"fg" => sp_col($data, 6),
+				"srm" => sp_col($data, 7),
+				"ibu" => sp_col($data, 8),
+				"label" => sp_col($data, 9),
 				//"startAmount" => $data[8],
 				//"amountPoured" => $data[9],
 				//"remainAmount" => $data[10],
@@ -89,77 +234,57 @@
 		$SRMlookup = array();
 		// xml file path 
 		$path = "colors.xml"; 
-		// Read entire file into string 
-		$xmlfile = file_get_contents($path); 
-		// Convert xml string into an object 
-		$new = simplexml_load_string($xmlfile); 
-		// Convert into json 
-		$con = json_encode($new); 
-		// Convert into associative array 
-		$newArr  = json_decode($con, true); 
-		//print_r($newArr); 
-		// Array ( [COLOR] => Array ( [0] => Array ( [SRM] => 0.1 [RGB] => 248,248,230 ) [1] => Array ( [SRM] => 0.2 [RGB] => 248,248,220 ) [2] => Array ( [SRM] => 0.3 [RGB] => 247,247,199 ) [3] => Array ( [SRM] => 0.4 [RGB] => 244,249,185 ) [4] => Array ( [SRM] => 0.5 [RGB] => 247,249,180 ) [5] => Array ( [SRM] => 0.6 [RGB] => 248,249,178 ) [6] => Array ( [SRM] => 0.7 [RGB] => 244,246,169 ) [7] => Array ( [SRM] => 0.8 [RGB] => 245,247,166 ) 
-		foreach ($newArr ['COLOR'] as $value){
-		 //echo $value["SRM"];
-		 $SRMlookup[$value["SRM"]] = $value["RGB"] ;
-		 //echo "SRM: ".$value["SRM"]."    RGB:  ".$SRMlookup[$value["SRM"]]." \n";
-		 
+		if (is_file($path) && is_readable($path)) {
+			// Read entire file into string 
+			$xmlfile = file_get_contents($path); 
+			if ($xmlfile !== false) {
+				// LIBXML_NONET refuses external-entity network loads.
+				libxml_use_internal_errors(true);
+				// Convert xml string into an object 
+				$new = simplexml_load_string($xmlfile, 'SimpleXMLElement', LIBXML_NONET); 
+				libxml_clear_errors();
+				if ($new !== false) {
+					// Convert into json 
+					$con = json_encode($new); 
+					// Convert into associative array 
+					$newArr  = json_decode($con, true); 
+					//print_r($newArr); 
+					// Array ( [COLOR] => Array ( [0] => Array ( [SRM] => 0.1 [RGB] => 248,248,230 ) [1] => Array ( [SRM] => 0.2 [RGB] => 248,248,220 ) [2] => Array ( [SRM] => 0.3 [RGB] => 247,247,199 ) [3] => Array ( [SRM] => 0.4 [RGB] => 244,249,185 ) [4] => Array ( [SRM] => 0.5 [RGB] => 247,249,180 ) [5] => Array ( [SRM] => 0.6 [RGB] => 248,249,178 ) [6] => Array ( [SRM] => 0.7 [RGB] => 244,246,169 ) [7] => Array ( [SRM] => 0.8 [RGB] => 245,247,166 ) 
+					if (isset($newArr['COLOR']) && is_array($newArr['COLOR'])) {
+						foreach ($newArr ['COLOR'] as $value){
+						 //echo $value["SRM"];
+						 if (isset($value["SRM"], $value["RGB"]) && is_string($value["RGB"]) && preg_match('/\A[0-9]{1,3},[0-9]{1,3},[0-9]{1,3}\z/', $value["RGB"])) {
+						 	$SRMlookup[$value["SRM"]] = $value["RGB"] ;
+						 }
+						 //echo "SRM: ".$value["SRM"]."    RGB:  ".$SRMlookup[$value["SRM"]]." \n";
+						 
+						}
+					}
+					//print_r($SRMlookup);
+				}
+			}
 		}
-		//print_r($SRMlookup);
 	}
 
 
-	//function modified from  http://brew-engine.com/js/beer_color_calculator.js
-	function srmToRGB(int $srm) {
-		// Returns an RGB value based on SRM
-		//echo $srm;
-		$r=0;
-		$g=0;
-		$b=0;
-	
-		if ($srm>=0 && $srm<=1) {
-			$r = 240;
-			$g = 239;
-			$b = 181;
-		} else if ($srm>1 && $srm<=2) {
-			$r = 233;
-			$g = 215;
-			$b = 108;
-		} else if ($srm>2) {
-			// Set red decimal
-			if ($srm<70.6843) {        
-				$r = 243.8327-6.4040*$srm+0.0453*$srm*$srm;
-			} else {
-				$r = 17.5014;
-			}
-			// Set green decimal
-			if ($srm<35.0674) {
-				$g = 230.929-12.484*$srm+0.178*$srm*$srm;
-			} else {
-				$g = 12.0382;
-			}
-			// Set blue decimal
-			if ($srm<4) {
-				$b = -54*$srm+216;
-			} else if ($srm>=4 && $srm<7) {
-				$b = 0;
-			} else if ($srm>=7 && $srm<9) {
-				$b = 13*$srm-91;
-			} else if ($srm>=9 && $srm<13) {
-				$b = 2*$srm+8;
-			} else if ($srm>=13 && $srm<17) {
-				$b = -1.5*$srm+53.5;
-			} else if ($srm>=17 && $srm<22) {
-				$b = 0.6*$srm+17.8;
-			} else if ($srm>=22 && $srm<27) {
-				$b = -2.2*$srm+79.4;
-			} else if ($srm>=27 && $srm<34) {
-				$b = -0.4285*$srm + 31.5714;
-			} else {
-				$b = 17;
-			}
+	function srmToRGB($srm) {
+		// Live exponential SRM fallback, used when UseColorsXML is off.
+		if ($srm === null || $srm === '') {
+			$srm = 0.0;
+		} else {
+			$srm = (float)$srm;
 		}
-		return $r.",".$g.",".$b;
+		if ($srm == 0) {
+			return '255,255,255';
+		} else if ($srm <= 1) {
+			return '248,238,230';
+		} else if ($srm > 30) {
+			return '16,11,10';
+		}
+		$r = (int)round(240 * exp(-0.055 * $srm) + 12);
+		$g = (int)round(250 * exp(-0.075 * $srm) + 8);
+		$b = (int)round(140 * exp(-0.12 * $srm) + 8);
+		return $r.','.$g.','.$b;
 	}
 	
 	
@@ -173,7 +298,7 @@
 		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
 
 		<!-- Set location of Cascading Style Sheet -->
-		<link rel="stylesheet" type="text/css" href="<?php echo $config[$sytleSheet] ?>">
+		<link rel="stylesheet" type="text/css" href="<?php echo e($config[$sytleSheet]) ?>">
 		
 		<?php if($config[$UseHighResolution]) { ?>
 			<link rel="stylesheet" type="text/css" href="high-res.css">
@@ -188,10 +313,10 @@
 			<div class="header clearfix">
 				<div class="HeaderLeft">
 					<?php if($config[$UseHighResolution]) { ?>			
-					  <a href="<?php echo $config[$WebsiteUrl] ?>"><img src="<?php echo $usrPath . $config[$LogoUrl] . "?" . time(); ?>" height="200" alt=""></a>
+					  <a href="<?php echo e(sp_href($config[$WebsiteUrl])) ?>"><img src="<?php echo e(sp_usr_file($config[$LogoUrl]) . "?" . time()); ?>" height="200" alt=""></a>
 					  <?php } else { ?>
                       <!-- http://bt.beerprojects.com/wordpress/ -->
-					  <a href="<?php echo $config[$WebsiteUrl];?>"><img src="<?php echo $usrPath . $config[$LogoUrl] . "?" . time(); ?>" height="100" alt=""></a>
+					  <a href="<?php echo e(sp_href($config[$WebsiteUrl]));?>"><img src="<?php echo e(sp_usr_file($config[$LogoUrl]) . "?" . time()); ?>" height="100" alt=""></a>
 					  <?php } ?>
                 </div>
 				<div class="HeaderCenter">
@@ -201,9 +326,12 @@
 							//	$headerTextTrunced = substr($config[$HeaderText],0,$config[$HeaderTextTruncLen]) . "...";
 							//	echo $headerTextTrunced ; }
 							//else
-								echo $config[$HeaderText];
+								echo e($config[$HeaderText]);
 						?>
 					</h1>
+					<?php if(!empty($config[$UseBeerHistory])) { ?>
+					<a href="<?php echo e(sp_href($config[$WebsiteUrl].'simplepints/PintLog.php')); ?>">Pint Log</a>
+					<?php } ?>
 				</div>
 				<div class="HeaderRight">
                  <table cellspacing="0">
@@ -266,37 +394,37 @@
 						if( isset($beers[$i]) ) {
 							$beer = $beers[$i];
 					?>
-							<tr class="<?php if($i%2 > 0){ echo 'altrow'; }?>" id="<?php echo $beer['id']; ?>">
+							<tr class="<?php if($i%2 > 0){ echo 'altrow'; }?>" id="<?php echo e($beer['id']); ?>">
 								<?php if($config[$ShowTapNumCol]){ ?>
 									<td class="tap-num">
 										<span class="tapcircle"><?php echo $i; ?></span>
                                         <?php if($config[$ShowBeerLabel]){ 
                                         	echo '<img src="';
-											echo $usrPath.$beer['label']; 
-											echo '" height="200" alt="Beerl Label">';
+											echo e(sp_usr_file($beer['label'])); 
+											echo '" height="' . sp_label_height($config, $BeerLabelSize) . '" alt="Beerl Label">';
 										}?>
 									</td>
 								<?php } ?>
 							
 								<?php if($config[$ShowSrmCol]){ ?>
 									<td class="srm">
-										<h3><?php echo $beer['og']; ?> OG</h3>
-										<h3><?php echo $beer['fg']; ?> FG</h3>
-                                        <!--- <h3><?php echo $beer['srm']. " RGB:".$SRMlookup[$beer['srm']]; ?> FG</h3>  --->
+										<h3><?php echo e($beer['og']); ?> OG</h3>
+										<h3><?php echo e($beer['fg']); ?> FG</h3>
+                                        <!--- <h3><?php echo e($beer['srm'] . " RGB:" . sp_srm_color(isset($SRMlookup) ? $SRMlookup : array(), $beer['srm'])); ?> FG</h3>  --->
 										<div class="srm-container">
 											<div class="srm-indicator" style="background-color: rgb(<?php 
 											//echo $beer['srmRgb'] != "" ? $beer['srmRgb'] : "0,0,0" 
                                            if($config[$UseColorsXML]) { 
-											  echo $SRMlookup[$beer['srm']];
+											  echo e(sp_srm_color(isset($SRMlookup) ? $SRMlookup : array(), $beer['srm']));
 										   }
 										   else { 
-										   	echo srmToRGB($beer['srm']);
+											  echo e(srmToRGB($beer['srm']));
 										   }
 													?>)"></div>
 											<div class="srm-stroke"></div> 
 										</div>
 										
-										<h2><?php echo $beer['srm']; ?> SRM</h2>
+										<h2><?php echo e($beer['srm']); ?> SRM</h2>
 									</td>
 								<?php } ?>
 							
@@ -304,8 +432,8 @@
 									<td class="ibu">
 										<h3>
 											<?php 
-												if( $beer['og'] > 1 ){
-													echo number_format((($beer['ibu'])/(($beer['og']-1)*1000)), 2, '.', '');
+												if( sp_num($beer['og']) > 1 ){
+													echo e(number_format((sp_num($beer['ibu'])/((sp_num($beer['og'])-1)*1000)), 2, '.', ''));
 												}else{
 													echo '0.00';
 												}
@@ -314,7 +442,7 @@
 										</h3>
 										
 										<div class="ibu-container">
-											<div class="ibu-indicator"><div class="ibu-full" style="height:<?php echo $beer['ibu'] > 100 ? 100 : $beer['ibu']; ?>%"></div></div>
+											<div class="ibu-indicator"><div class="ibu-full" style="height:<?php echo e(sp_css_percent($beer['ibu'], 100)); ?>%"></div></div>
 												
 											<?php 
 												/*
@@ -324,26 +452,26 @@
 												*/
 											?>
 										</div>
-										<h2><?php echo $beer['ibu']; ?> IBU</h2>
+										<h2><?php echo e($beer['ibu']); ?> IBU</h2>
 									</td>
 								<?php } ?>
 							
 								<td class="name">
-									<h1><?php echo $beer['beername']; ?></h1>
-									<h2 class="subhead"><?php echo str_replace("_","",$beer['style']); ?></h2>
-									<p><?php echo $beer['notes']; ?></p>
+									<h1><?php echo e($beer['beername']); ?></h1>
+									<h2 class="subhead"><?php echo e(str_replace("_","",$beer['style'])); ?></h2>
+									<p><?php echo e($beer['notes']); ?></p>
 								</td>
 							
 								<?php if(($config[$ShowAbvCol]) && ($config[$ShowAbvImg])){ ?>
 									<td class="abv">
 										<h3><?php
-											$calfromalc = (1881.22 * ($beer['fg'] * ($beer['og'] - $beer['fg'])))/(1.775 - $beer['og']);
-											$calfromcarbs = 3550.0 * $beer['fg'] * ((0.1808 * $beer['og']) + (0.8192 * $beer['fg']) - 1.0004);
-											if ( ($beer['og'] == 1) && ($beer['fg'] == 1 ) ) {
+											$calfromalc = (1881.22 * (sp_num($beer['fg']) * (sp_num($beer['og']) - sp_num($beer['fg']))))/(1.775 - sp_num($beer['og']));
+											$calfromcarbs = 3550.0 * sp_num($beer['fg']) * ((0.1808 * sp_num($beer['og'])) + (0.8192 * sp_num($beer['fg'])) - 1.0004);
+											if ( (sp_num($beer['og']) == 1) && (sp_num($beer['fg']) == 1 ) ) {
 												$calfromalc = 0;
 												$calfromcarbs = 0;
 												}
-											echo number_format($calfromalc + $calfromcarbs), " kCal";
+											echo e(number_format($calfromalc + $calfromcarbs)), " kCal";
 											?>
 										</h3>
 										<div class="abv-container">
@@ -351,7 +479,7 @@
 												// Simple ABV Formula
 												// $abv = ($beer['og'] - $beer['fg']) * 131;
 												// Complex ABV Formula
-												$abv = (76.08 * ($beer['og']-$beer['fg']) / (1.775-$beer['og'])) * ($beer['fg'] / 0.794);
+												$abv = (76.08 * (sp_num($beer['og'])-sp_num($beer['fg'])) / (1.775-sp_num($beer['og']))) * (sp_num($beer['fg']) / 0.794);
 												$numCups = 0;
 												$remaining = $abv * 20;
 												do{
@@ -360,7 +488,7 @@
 														}else{
 																$level = 100;
 														}
-														?><div class="abv-indicator"><div class="abv-full" style="height:<?php echo $level; ?>%"></div></div><?php
+														?><div class="abv-indicator"><div class="abv-full" style="height:<?php echo e($level); ?>%"></div></div><?php
 														
 														$remaining = $remaining - $level;
 														$numCups++;
@@ -371,28 +499,28 @@
 												}
 											?>
 										</div>
-										<h2><?php echo number_format($abv, 1, '.', ',')."%"; ?> ABV</h2>
+										<h2><?php echo e(number_format($abv, 1, '.', ',')."%"); ?> ABV</h2>
 									</td>
 								<?php } ?>
 								
 								<?php if(($config[$ShowAbvCol]) && ! ($config[$ShowAbvImg])){ ?>
 									<td class="abv">
 										<h3><?php
-											$calfromalc = (1881.22 * ($beer['fg'] * ($beer['og'] - $beer['fg'])))/(1.775 - $beer['og']);
-											$calfromcarbs = 3550.0 * $beer['fg'] * ((0.1808 * $beer['og']) + (0.8192 * $beer['fg']) - 1.0004);
-											if ( ($beer['og'] == 1) && ($beer['fg'] == 1 ) ) {
+											$calfromalc = (1881.22 * (sp_num($beer['fg']) * (sp_num($beer['og']) - sp_num($beer['fg']))))/(1.775 - sp_num($beer['og']));
+											$calfromcarbs = 3550.0 * sp_num($beer['fg']) * ((0.1808 * sp_num($beer['og'])) + (0.8192 * sp_num($beer['fg'])) - 1.0004);
+											if ( (sp_num($beer['og']) == 1) && (sp_num($beer['fg']) == 1 ) ) {
 												$calfromalc = 0;
 												$calfromcarbs = 0;
 												}
-											echo number_format($calfromalc + $calfromcarbs), " kCal";
+											echo e(number_format($calfromalc + $calfromcarbs)), " kCal";
 											?>
 										</h3>
 										<div class="abv">
 											<?php
-												$abv = ($beer['og'] - $beer['fg']) * 131;
+												$abv = (sp_num($beer['og']) - sp_num($beer['fg'])) * 131;
 											?>
 										</div>
-										<h2><?php echo number_format($abv, 1, '.', ',')."%"; ?> ABV</h2>
+										<h2><?php echo e(number_format($abv, 1, '.', ',')."%"); ?> ABV</h2>
 									</td>
 								<?php } ?>
 								
@@ -401,25 +529,17 @@
 									<td class="keg">
 										
 										
-										<h3><?php echo number_format((($beer['startAmount'] - $beer['remainAmount']) * 128)); ?> fl oz poured</h3>
+										<h3><?php
+											$startAmount = (isset($beer['startAmount']) && is_numeric($beer['startAmount'])) ? (float)$beer['startAmount'] : 0;
+											$remainAmount = (isset($beer['remainAmount']) && is_numeric($beer['remainAmount'])) ? (float)$beer['remainAmount'] : 0;
+											echo e(number_format(($startAmount - $remainAmount) * 128));
+										?> fl oz poured</h3>
 										<?php 
-											// Code for new kegs that are not full
-                                                                                        $tid = $beer['id'];
-                                                                                        $sql = "Select kegId from taps where id=".$tid." limit 1";
-                                                                                        $kegID = mysql_query($sql);
-                                                                                        $kegID = mysql_fetch_array($kegID);
-                                                                                        //echo $kegID[0];
-                                                                                        $sql = "SELECT `kegTypes`.`maxAmount` as kVolume FROM  `kegs`,`kegTypes` where  kegs.kegTypeId = kegTypes.id and kegs.id =".$kegID[0]."";
-                                                                                        $kvol = mysql_query($sql);
-                                                                                        $kvol = mysql_fetch_array($kvol);
-                                                                                        $kvol = $kvol[0];
-                                                                                        $kegImgClass = "";
-                                                                                        if ($beer['startAmount']>=$kvol) {
-                                                                                        $percentRemaining = $beer['remainAmount'] / $beer['startAmount'] * 100;
-                                                                                        } else {
-                                                                                        $percentRemaining =  $beer['remainAmount'] / $kvol * 100;
-                                                                                        }
-											if( $beer['remainAmount'] <= 0 ) {
+											// Keg volume used to come from a MySQL query built with the beer id.
+											// That query is removed: it was SQL injection, and mysql_* is gone on current PHP.
+											$kegImgClass = "";
+											$percentRemaining = ($startAmount > 0) ? ($remainAmount / $startAmount * 100) : 0;
+											if( $remainAmount <= 0 ) {
 												$kegImgClass = "keg-empty";
 												$percentRemaining = 100; }
 											else if( $percentRemaining < 15 )
@@ -434,9 +554,9 @@
 												$kegImgClass = "keg-full";
 										?>
 										<div class="keg-container">
-											<div class="keg-indicator"><div class="keg-full <?php echo $kegImgClass ?>" style="height:<?php echo $percentRemaining; ?>%"></div></div>
+											<div class="keg-indicator"><div class="keg-full <?php echo e($kegImgClass) ?>" style="height:<?php echo e($percentRemaining); ?>%"></div></div>
 										</div>
-										<h2><?php echo number_format(($beer['remainAmount'] * 128)); ?> fl oz left</h2>
+										<h2><?php echo e(number_format($remainAmount * 128)); ?> fl oz left</h2>
 									</td>
 								<?php } ?>
 							</tr>

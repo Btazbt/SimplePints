@@ -3,6 +3,8 @@ SimplePints is a digital taplist, created just for the home brewer. Display your
 
 __Licensing:__
 
+	Copyright (C) 2020-2026 Brian C Thompson
+
 	GNU GENERAL PUBLIC LICENSE
 	Version 3, 29 June 2007
 	
@@ -24,6 +26,7 @@ Full license text available in 'LICENSE.md'.
 
 Questions? Comments? Want to Contribute?
 https://github.com/Btazbt/SimplePints
+also discussed at https://www.homebrewtalk.com/threads/simple-pints-a-digital-taplist.673101/
 
 Majority of code pulled from RaspberryPints and adopted to remove MySQL usage.
 
@@ -36,11 +39,13 @@ http://github.com/kegerface/kegerface
 __Requires__:
 
 - PHP
+-- php7.3-xml
 - webserver (i.e. apache)
+
 
 __Setup__:
 
-Copy the files in the 'example' folder to the 'usr' folder.  This will product a working Simply Pints System.  Modify the config.csv and beers.csv as desired. 
+Copy the all the files into your webserver directroy (i.e. htdocs).  Then copy the files in the 'example' folder to the 'usr' folder.  This will product a working Simply Pints System.  Modify the config.csv,  beers.csv, and beer_history.csv as desired. 
 
 __Known Bugs:__
 
@@ -50,7 +55,9 @@ __Known Bugs:__
 
 __Version History:__
 
-
+	version 03.0
+		- Added Pint Log.  A second webpage to show past beers
+		- Fixed SRM > 40 color image
 	version 02.0
 		- Added logos
 		- added examples folder and setup instructions in readme
