@@ -17,6 +17,6 @@ HeaderBacklinkText,1,
 WebsiteUrl,https://MyWebsite.com,
 beersurl,beers.csv,in usr folder
 StyleSheet,style_org.css,
-BeerLabelSize,200,
-UseBeerHistory,1,
-beerhistoryFile,beer_history.csv,in usr folder
+BeerLabelSize,150,
+UseBeerHistory ,1,true/false
+beerhistoryFile,beer_history.csv,
