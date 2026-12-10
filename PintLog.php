@@ -35,21 +35,17 @@
 	
 	//This can be used to choose between CSV or MYSQL DB
 	$db = false;  //not supported in Simple Pints
+
+	require_once __DIR__.'/sp_functions.php';
 	
 	// Setup array for all the beers that will be contained in the list
 	$beers = array();
 	
 	// read in config file info into arrays
-	$handle = fopen($usrPath.$configFile, "r");
-	$configPos = 0;
-	while (($data = fgetcsv($handle, 1000, ",")) !== FALSE) {
-			$config[$configPos] = $data[1];
-			//echo "configPos: ".$configPos."     FileLabel: ".$data[0]."         File Value: ".$data[1]."         Config  Value: ".$config[$configPos]."<br>";
-			//echo "Array Test, ShowKegCol pos= ".$ShowKegCol."       Value = ".$config[$ShowKegCol]."<br>";
-
-			$configPos++;
-		}
-	fclose($handle);
+	$config = sp_read_config($usrPath.$configFile);
+	if ($config === false) {
+		sp_fail();
+	}
 	
 	//echo "If test";
 	//if($config[$ShowKegCol]){ 
@@ -62,21 +58,24 @@
 	// writes csv info into arrays		
    //$beersurl = "beers.csv";
 	//$handle = fopen($beersurl, "r");		
-	$handle = fopen($usrPath. $config[$beersHistoryFile], "r");
+	$historyRows = sp_read_csv_rows(sp_usr_file(isset($config[$beersHistoryFile]) ? $config[$beersHistoryFile] : ''));
+	if ($historyRows === false) {
+		sp_fail();
+	}
 	$i = 0;
-	while (($data = fgetcsv($handle, 1000, ",")) !== FALSE) {
+	foreach ($historyRows as $data) {
 			$i++;
 			$beeritem = array(
-				"id" => $data[0],
-				"BatchNumber" => $data[1],
-				"beername" => $data[2],
-				"style" => $data[3],
-				"notes" => $data[4],
-				"og" => $data[5],
-				"fg" => $data[6],
-				"srm" => $data[7],
-				"ibu" => $data[8],
-				"label" => $data[9],
+				"id" => sp_col($data, 0),
+				"BatchNumber" => sp_col($data, 1),
+				"beername" => sp_col($data, 2),
+				"style" => sp_col($data, 3),
+				"notes" => sp_col($data, 4),
+				"og" => sp_col($data, 5),
+				"fg" => sp_col($data, 6),
+				"srm" => sp_col($data, 7),
+				"ibu" => sp_col($data, 8),
+				"label" => sp_col($data, 9),
 				//"startAmount" => $data[8],
 				//"amountPoured" => $data[9],
 				//"remainAmount" => $data[10],
@@ -85,70 +84,10 @@
 			$beers[$i] = $beeritem;	
 
 	}
-	fclose($handle);
 
-
+	$SRMlookup = array();
 	if($config[$UseColorsXML]) {
-		//Read Colors.xml
-		$SRMlookup = array();
-		// xml file path 
-		$path = "colors.xml"; 
-		// Read entire file into string 
-		$xmlfile = file_get_contents($path); 
-		// Convert xml string into an object 
-		$new = simplexml_load_string($xmlfile); 
-		// Convert into json 
-		$con = json_encode($new); 
-		// Convert into associative array 
-		$newArr  = json_decode($con, true); 
-		//print_r($newArr); 
-		// Array ( [COLOR] => Array ( [0] => Array ( [SRM] => 0.1 [RGB] => 248,248,230 ) [1] => Array ( [SRM] => 0.2 [RGB] => 248,248,220 ) [2] => Array ( [SRM] => 0.3 [RGB] => 247,247,199 ) [3] => Array ( [SRM] => 0.4 [RGB] => 244,249,185 ) [4] => Array ( [SRM] => 0.5 [RGB] => 247,249,180 ) [5] => Array ( [SRM] => 0.6 [RGB] => 248,249,178 ) [6] => Array ( [SRM] => 0.7 [RGB] => 244,246,169 ) [7] => Array ( [SRM] => 0.8 [RGB] => 245,247,166 ) 
-		foreach ($newArr ['COLOR'] as $value){
-		 //echo $value["SRM"];
-		 //if ($value["SRM"]>40 ) {
-		//	 echo "greater than 40";
-		//	 $SRMlookup["40"] = $value["RGB"] ;			 
-		 //} else {
-			 $SRMlookup[$value["SRM"]] = $value["RGB"] ;
-		// }
-		 //echo "SRM: ".$value["SRM"]."    RGB:  ".$SRMlookup[$value["SRM"]]." \n";
-		 
-		}
-		//echo  $SRMlookup;
-		//print_r($SRMlookup);
-	}
-
-
-	//function modified from  http://brew-engine.com/js/beer_color_calculator.js
-	function srmToRGB(int $srm) {
-		// Returns an RGB value based on SRM
-		//echo $srm;
-		$r=0;
-		$g=0;
-		$b=0;
-	
-		if ($srm==0 or $srm==null or $srm==''){
-			$r = 255;
-			$g = 255;
-			$b = 255;
-		} else if ($srm<=1) {
-			$r = 248;
-			$g = 238;
-			$b = 230;
-		} else if ($srm>30) {
-			$r = 16;
-			$g = 11;
-			$b = 10;
-		} else {
-			// Set red decimal
-			$r = round(240*exp(-0.055*$srm)+12);
-			// Set green decimal
-			$g = round(250*exp(-0.075*$srm)+8);
-			// Set blue decimal
-			$b = round(140*exp(-0.12*$srm)+8);
-			
-		}
-		return $r.",".$g.",".$b;
+		$SRMlookup = sp_load_srm_colors('colors.xml');
 	}
 	
 	
@@ -276,17 +215,12 @@
 									<td class="srm">
 										<h3><?php echo $beer['og']; ?> OG</h3>
 										<h3><?php echo $beer['fg']; ?> FG</h3>
-                                        <!--- <h3><?php echo $beer['srm']. " RGB:".$SRMlookup[$beer['srm']]; ?> FG</h3>  --->
+                                        <!--- <h3><?php echo $beer['srm']. " RGB:".sp_srm_color(isset($SRMlookup) ? $SRMlookup : array(), $beer['srm']); ?> FG</h3>  --->
 										<div class="srm-container">
 											<div class="srm-indicator" style="background-color: rgb(<?php 
 											//echo $beer['srmRgb'] != "" ? $beer['srmRgb'] : "0,0,0" 
                                            if($config[$UseColorsXML]) { 
-											  if ($beer['srm'] > 40){
-											  	echo $SRMlookup[40]; 
-											  }else { 
-											  	echo $SRMlookup[$beer['srm']];
-										   	  }
-											 // echo $SRMlookup[$beer['srm']];
+											  echo sp_srm_color(isset($SRMlookup) ? $SRMlookup : array(), $beer['srm']);
 										   }
 										   else { 
 										   	echo srmToRGB($beer['srm']);
