@@ -247,10 +247,11 @@
 									<td class="ibu">
 										<h3>
 											<?php 
-												if( sp_num($beer['og']) > 1 ){
-													echo e(number_format((sp_num($beer['ibu'])/((sp_num($beer['og'])-1)*1000)), 2, '.', ''));
-												}else{
-													echo '0.00';
+												$bugu = sp_bugu($beer['og'], $beer['ibu']);
+												if ($bugu === null) {
+													echo '—';
+												} else {
+													echo e($bugu);
 												}
 											?> 
 											BU:GU
@@ -280,13 +281,12 @@
 								<?php if(($config[$ShowAbvCol]) && ($config[$ShowAbvImg])){ ?>
 									<td class="abv">
 										<h3><?php
-											$calfromalc = (1881.22 * (sp_num($beer['fg']) * (sp_num($beer['og']) - sp_num($beer['fg']))))/(1.775 - sp_num($beer['og']));
-											$calfromcarbs = 3550.0 * sp_num($beer['fg']) * ((0.1808 * sp_num($beer['og'])) + (0.8192 * sp_num($beer['fg'])) - 1.0004);
-											if ( (sp_num($beer['og']) == 1) && (sp_num($beer['fg']) == 1 ) ) {
-												$calfromalc = 0;
-												$calfromcarbs = 0;
-												}
-											echo e(number_format($calfromalc + $calfromcarbs)), " kCal";
+											$kcal = sp_kcal($beer['og'], $beer['fg']);
+											if ($kcal === null) {
+												echo '—';
+											} else {
+												echo e(number_format($kcal)), " kCal";
+											}
 											?>
 										</h3>
 										<div class="abv-container">
@@ -294,7 +294,10 @@
 												// Simple ABV Formula
 												// $abv = ($beer['og'] - $beer['fg']) * 131;
 												// Complex ABV Formula
-												$abv = (76.08 * (sp_num($beer['og'])-sp_num($beer['fg'])) / (1.775-sp_num($beer['og']))) * (sp_num($beer['fg']) / 0.794);
+												$abv = sp_abv($beer['og'], $beer['fg'], true);
+												if ($abv === null) {
+													?><div class="abv-indicator"><div class="abv-full" style="height:0%"></div></div><?php
+												} else {
 												$numCups = 0;
 												$remaining = $abv * 20;
 												do{
@@ -312,30 +315,30 @@
 												if( $remaining > 0 ){
 													?><div class="abv-offthechart"></div><?php
 												}
+												}
 											?>
 										</div>
-										<h2><?php echo e(number_format($abv, 1, '.', ',')."%"); ?> ABV</h2>
+										<h2><?php echo ($abv === null) ? '—' : e(number_format($abv, 1, '.', ',')."%"); ?> ABV</h2>
 									</td>
 								<?php } ?>
 								
 								<?php if(($config[$ShowAbvCol]) && ! ($config[$ShowAbvImg])){ ?>
 									<td class="abv">
 										<h3><?php
-											$calfromalc = (1881.22 * (sp_num($beer['fg']) * (sp_num($beer['og']) - sp_num($beer['fg']))))/(1.775 - sp_num($beer['og']));
-											$calfromcarbs = 3550.0 * sp_num($beer['fg']) * ((0.1808 * sp_num($beer['og'])) + (0.8192 * sp_num($beer['fg'])) - 1.0004);
-											if ( (sp_num($beer['og']) == 1) && (sp_num($beer['fg']) == 1 ) ) {
-												$calfromalc = 0;
-												$calfromcarbs = 0;
-												}
-											echo e(number_format($calfromalc + $calfromcarbs)), " kCal";
+											$kcal = sp_kcal($beer['og'], $beer['fg']);
+											if ($kcal === null) {
+												echo '—';
+											} else {
+												echo e(number_format($kcal)), " kCal";
+											}
 											?>
 										</h3>
 										<div class="abv">
 											<?php
-												$abv = (sp_num($beer['og']) - sp_num($beer['fg'])) * 131;
+												$abv = sp_abv($beer['og'], $beer['fg'], false);
 											?>
 										</div>
-										<h2><?php echo e(number_format($abv, 1, '.', ',')."%"); ?> ABV</h2>
+										<h2><?php echo ($abv === null) ? '—' : e(number_format($abv, 1, '.', ',')."%"); ?> ABV</h2>
 									</td>
 								<?php } ?>
 								

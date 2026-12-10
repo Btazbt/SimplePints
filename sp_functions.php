@@ -120,6 +120,61 @@
 		return (is_numeric($value) ? (float)$value : 0.0);
 	}
 
+	function sp_is_num($value) {
+		return is_int($value) || is_float($value) || (is_string($value) && is_numeric($value));
+	}
+
+	// BU:GU needs a numeric IBU and an OG above 1. Otherwise there is nothing to divide.
+	function sp_bugu($og, $ibu) {
+		if (!sp_is_num($og) || !sp_is_num($ibu)) {
+			return null;
+		}
+		$og = (float)$og;
+		$ibu = (float)$ibu;
+		$den = ($og - 1) * 1000;
+		if ($og <= 1 || $den == 0.0) {
+			return null;
+		}
+		return number_format($ibu / $den, 2, '.', '');
+	}
+
+	// Calories from OG and FG. Null when either value is not numeric or the denominator is zero.
+	function sp_kcal($og, $fg) {
+		if (!sp_is_num($og) || !sp_is_num($fg)) {
+			return null;
+		}
+		$og = (float)$og;
+		$fg = (float)$fg;
+		$den = 1.775 - $og;
+		if ($den == 0.0) {
+			return null;
+		}
+		$calfromalc = (1881.22 * ($fg * ($og - $fg))) / $den;
+		$calfromcarbs = 3550.0 * $fg * ((0.1808 * $og) + (0.8192 * $fg) - 1.0004);
+		if ($og == 1 && $fg == 1) {
+			$calfromalc = 0;
+			$calfromcarbs = 0;
+		}
+		return $calfromalc + $calfromcarbs;
+	}
+
+	// ABV from OG and FG. The complex form is the one used with the ABV graphic.
+	function sp_abv($og, $fg, $complex) {
+		if (!sp_is_num($og) || !sp_is_num($fg)) {
+			return null;
+		}
+		$og = (float)$og;
+		$fg = (float)$fg;
+		if ($complex) {
+			$den = 1.775 - $og;
+			if ($den == 0.0) {
+				return null;
+			}
+			return (76.08 * ($og - $fg) / $den) * ($fg / 0.794);
+		}
+		return ($og - $fg) * 131;
+	}
+
 	function sp_label_height($config, $index) {
 		$height = (isset($config[$index]) ? (int)$config[$index] : 0);
 		if ($height <= 0) {
