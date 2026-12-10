@@ -49,146 +49,16 @@
 	ini_set('display_errors', '0');
 	ini_set('html_errors', '0');
 
-	function e($value) {
-		return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
-	}
-
-	function sp_fail() {
-		if (!headers_sent()) {
-			http_response_code(500);
-			header('Content-Type: text/plain; charset=UTF-8');
-		}
-		echo 'The tap list is unavailable.';
-		exit;
-	}
-
-	// http(s) and same-site relative links only. Rejects javascript: and other schemes.
-	function sp_href($url) {
-		$url = trim((string)$url);
-		if ($url === '' || preg_match('/[\x00-\x1F\x7F]/', $url)) {
-			return '';
-		}
-		if (preg_match('/\A[a-z][a-z0-9+.-]*:/i', $url)) {
-			if (!preg_match('/\Ahttps?:\/\//i', $url)) {
-				return '';
-			}
-		}
-		if (strncmp($url, '//', 2) === 0 || strpos($url, '\\') !== false) {
-			return '';
-		}
-		return $url;
-	}
-
-	// Single filename inside usr/. Rejects directory traversal.
-	function sp_usr_file($name) {
-		$name = (string)$name;
-		if ($name === '' || $name === '.' || $name === '..') {
-			return '';
-		}
-		if (strpbrk($name, "/\\\0\"'<>?#") !== false || strpos($name, '..') !== false) {
-			return '';
-		}
-		if (preg_match('/[\x00-\x1F\x7F]/', $name)) {
-			return '';
-		}
-		return 'usr/' . $name;
-	}
-
-	function sp_open_csv($path) {
-		if ($path === '' || !is_file($path) || !is_readable($path)) {
-			return false;
-		}
-		$root = realpath('usr');
-		$real = realpath($path);
-		if ($root === false || $real === false) {
-			return false;
-		}
-		$prefix = rtrim($root, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
-		if (strncmp($real, $prefix, strlen($prefix)) !== 0) {
-			return false;
-		}
-		return fopen($real, 'r');
-	}
-
-	function sp_css_percent($value, $max) {
-		$raw = (string)$value;
-		if (preg_match('/\A[0-9]+(?:\.[0-9]+)?\z/', $raw)) {
-			$n = (float)$raw;
-			if ($n >= 0 && $n <= $max) {
-				return $raw;
-			}
-			if ($n > $max) {
-				return (string)(int)$max;
-			}
-		}
-		return '0';
-	}
-
-	function sp_col($data, $index) {
-		return (isset($data[$index]) ? $data[$index] : '');
-	}
-
-	function sp_num($value) {
-		return (is_numeric($value) ? (float)$value : 0.0);
-	}
-
-	// SRM above 40 is drawn as SRM 40. Values in $lookup were already validated as R,G,B.
-	function sp_srm_color($lookup, $srm) {
-		if (!is_array($lookup) || count($lookup) === 0) {
-			return '';
-		}
-		$key = $srm;
-		$capped = (is_numeric($srm) && (float)$srm > 40);
-		if ($capped) {
-			$key = '40';
-		}
-		if (isset($lookup[$key]) && is_string($lookup[$key]) && $lookup[$key] !== '') {
-			return $lookup[$key];
-		}
-		if ($capped) {
-			$closest = '';
-			$closestDist = null;
-			foreach ($lookup as $candidate => $rgb) {
-				if (!is_numeric($candidate) || !is_string($rgb) || $rgb === '') {
-					continue;
-				}
-				$dist = abs((float)$candidate - 40);
-				if ($closestDist === null || $dist < $closestDist) {
-					$closestDist = $dist;
-					$closest = $rgb;
-				}
-			}
-			return $closest;
-		}
-		return '';
-	}
-
-	function sp_label_height($config, $index) {
-		$height = (isset($config[$index]) ? (int)$config[$index] : 0);
-		if ($height <= 0) {
-			return 200;
-		}
-		return $height;
-	}
+	require_once __DIR__.'/sp_functions.php';
 	
 	// Setup array for all the beers that will be contained in the list
 	$beers = array();
 	
 	// read in config file info into arrays
-	$handle = sp_open_csv($usrPath.$configFile);
-	if ($handle === false) {
+	$config = sp_read_config($usrPath.$configFile);
+	if ($config === false) {
 		sp_fail();
 	}
-	$config = array();
-	$configPos = 0;
-	while (($data = fgetcsv($handle, 1000, ",")) !== FALSE) {
-			$config[$configPos] = sp_col($data, 1);
-			//echo "configPos: ".$configPos."     FileLabel: ".$data[0]."         File Value: ".$data[1]."         Config  Value: ".$config[$configPos]."<br>";
-			//echo "Array Test, ShowKegCol pos= ".$ShowKegCol."       Value = ".$config[$ShowKegCol]."<br>";
-
-			$configPos++;
-		}
-	fclose($handle);
 	
 	//echo "If test";
 	//if($config[$ShowKegCol]){ 
@@ -201,11 +71,11 @@
 	// writes csv info into arrays		
    //$beersurl = "beers.csv";
 	//$handle = fopen($beersurl, "r");		
-	$handle = sp_open_csv(sp_usr_file(isset($config[$beersFile]) ? $config[$beersFile] : ''));
-	if ($handle === false) {
+	$beerRows = sp_read_csv_rows(sp_usr_file(isset($config[$beersFile]) ? $config[$beersFile] : ''));
+	if ($beerRows === false) {
 		sp_fail();
 	}
-	while (($data = fgetcsv($handle, 1000, ",")) !== FALSE) {
+	foreach ($beerRows as $data) {
 			
 			$beeritem = array(
 				"id" => sp_col($data, 0),
@@ -226,65 +96,10 @@
 			$beers[$beeritem['onTapNumber']] = $beeritem;	
 
 	}
-	fclose($handle);
 
-
+	$SRMlookup = array();
 	if($config[$UseColorsXML]) {
-		//Read Colors.xml
-		$SRMlookup = array();
-		// xml file path 
-		$path = "colors.xml"; 
-		if (is_file($path) && is_readable($path)) {
-			// Read entire file into string 
-			$xmlfile = file_get_contents($path); 
-			if ($xmlfile !== false) {
-				// LIBXML_NONET refuses external-entity network loads.
-				libxml_use_internal_errors(true);
-				// Convert xml string into an object 
-				$new = simplexml_load_string($xmlfile, 'SimpleXMLElement', LIBXML_NONET); 
-				libxml_clear_errors();
-				if ($new !== false) {
-					// Convert into json 
-					$con = json_encode($new); 
-					// Convert into associative array 
-					$newArr  = json_decode($con, true); 
-					//print_r($newArr); 
-					// Array ( [COLOR] => Array ( [0] => Array ( [SRM] => 0.1 [RGB] => 248,248,230 ) [1] => Array ( [SRM] => 0.2 [RGB] => 248,248,220 ) [2] => Array ( [SRM] => 0.3 [RGB] => 247,247,199 ) [3] => Array ( [SRM] => 0.4 [RGB] => 244,249,185 ) [4] => Array ( [SRM] => 0.5 [RGB] => 247,249,180 ) [5] => Array ( [SRM] => 0.6 [RGB] => 248,249,178 ) [6] => Array ( [SRM] => 0.7 [RGB] => 244,246,169 ) [7] => Array ( [SRM] => 0.8 [RGB] => 245,247,166 ) 
-					if (isset($newArr['COLOR']) && is_array($newArr['COLOR'])) {
-						foreach ($newArr ['COLOR'] as $value){
-						 //echo $value["SRM"];
-						 if (isset($value["SRM"], $value["RGB"]) && is_string($value["RGB"]) && preg_match('/\A[0-9]{1,3},[0-9]{1,3},[0-9]{1,3}\z/', $value["RGB"])) {
-						 	$SRMlookup[$value["SRM"]] = $value["RGB"] ;
-						 }
-						 //echo "SRM: ".$value["SRM"]."    RGB:  ".$SRMlookup[$value["SRM"]]." \n";
-						 
-						}
-					}
-					//print_r($SRMlookup);
-				}
-			}
-		}
-	}
-
-
-	function srmToRGB($srm) {
-		// Live exponential SRM fallback, used when UseColorsXML is off.
-		if ($srm === null || $srm === '') {
-			$srm = 0.0;
-		} else {
-			$srm = (float)$srm;
-		}
-		if ($srm == 0) {
-			return '255,255,255';
-		} else if ($srm <= 1) {
-			return '248,238,230';
-		} else if ($srm > 30) {
-			return '16,11,10';
-		}
-		$r = (int)round(240 * exp(-0.055 * $srm) + 12);
-		$g = (int)round(250 * exp(-0.075 * $srm) + 8);
-		$b = (int)round(140 * exp(-0.12 * $srm) + 8);
-		return $r.','.$g.','.$b;
+		$SRMlookup = sp_load_srm_colors('colors.xml');
 	}
 	
 	
