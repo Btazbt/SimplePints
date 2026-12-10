@@ -237,17 +237,18 @@
 									<td class="ibu">
 										<h3>
 											<?php 
-												if( $beer['og'] > 1 ){
-													echo number_format((($beer['ibu'])/(($beer['og']-1)*1000)), 2, '.', '');
-												}else{
-													echo '0.00';
+												$bugu = sp_bugu($beer['og'], $beer['ibu']);
+												if ($bugu === null) {
+													echo '—';
+												} else {
+													echo $bugu;
 												}
 											?> 
 											BU:GU
 										</h3>
 										
 										<div class="ibu-container">
-											<div class="ibu-indicator"><div class="ibu-full" style="height:<?php echo $beer['ibu'] > 100 ? 100 : $beer['ibu']; ?>%"></div></div>
+											<div class="ibu-indicator"><div class="ibu-full" style="height:<?php echo sp_css_percent($beer['ibu'], 100); ?>%"></div></div>
 												
 											<?php 
 												/*
@@ -270,13 +271,12 @@
 								<?php if(($config[$ShowAbvCol]) && ($config[$ShowAbvImg])){ ?>
 									<td class="abv">
 										<h3><?php
-											$calfromalc = (1881.22 * ($beer['fg'] * ($beer['og'] - $beer['fg'])))/(1.775 - $beer['og']);
-											$calfromcarbs = 3550.0 * $beer['fg'] * ((0.1808 * $beer['og']) + (0.8192 * $beer['fg']) - 1.0004);
-											if ( ($beer['og'] == 1) && ($beer['fg'] == 1 ) ) {
-												$calfromalc = 0;
-												$calfromcarbs = 0;
-												}
-											echo number_format($calfromalc + $calfromcarbs), " kCal";
+											$kcal = sp_kcal($beer['og'], $beer['fg']);
+											if ($kcal === null) {
+												echo '—';
+											} else {
+												echo number_format($kcal), " kCal";
+											}
 											?>
 										</h3>
 										<div class="abv-container">
@@ -284,7 +284,10 @@
 												// Simple ABV Formula
 												// $abv = ($beer['og'] - $beer['fg']) * 131;
 												// Complex ABV Formula
-												$abv = (76.08 * ($beer['og']-$beer['fg']) / (1.775-$beer['og'])) * ($beer['fg'] / 0.794);
+												$abv = sp_abv($beer['og'], $beer['fg'], true);
+												if ($abv === null) {
+													?><div class="abv-indicator"><div class="abv-full" style="height:0%"></div></div><?php
+												} else {
 												$numCups = 0;
 												$remaining = $abv * 20;
 												do{
@@ -302,30 +305,30 @@
 												if( $remaining > 0 ){
 													?><div class="abv-offthechart"></div><?php
 												}
+												}
 											?>
 										</div>
-										<h2><?php echo number_format($abv, 1, '.', ',')."%"; ?> ABV</h2>
+										<h2><?php echo ($abv === null) ? '—' : number_format($abv, 1, '.', ',')."%"; ?> ABV</h2>
 									</td>
 								<?php } ?>
 								
 								<?php if(($config[$ShowAbvCol]) && ! ($config[$ShowAbvImg])){ ?>
 									<td class="abv">
 										<h3><?php
-											$calfromalc = (1881.22 * ($beer['fg'] * ($beer['og'] - $beer['fg'])))/(1.775 - $beer['og']);
-											$calfromcarbs = 3550.0 * $beer['fg'] * ((0.1808 * $beer['og']) + (0.8192 * $beer['fg']) - 1.0004);
-											if ( ($beer['og'] == 1) && ($beer['fg'] == 1 ) ) {
-												$calfromalc = 0;
-												$calfromcarbs = 0;
-												}
-											echo number_format($calfromalc + $calfromcarbs), " kCal";
+											$kcal = sp_kcal($beer['og'], $beer['fg']);
+											if ($kcal === null) {
+												echo '—';
+											} else {
+												echo number_format($kcal), " kCal";
+											}
 											?>
 										</h3>
 										<div class="abv">
 											<?php
-												$abv = ($beer['og'] - $beer['fg']) * 131;
+												$abv = sp_abv($beer['og'], $beer['fg'], false);
 											?>
 										</div>
-										<h2><?php echo number_format($abv, 1, '.', ',')."%"; ?> ABV</h2>
+										<h2><?php echo ($abv === null) ? '—' : number_format($abv, 1, '.', ',')."%"; ?> ABV</h2>
 									</td>
 								<?php } ?>
 								
@@ -334,7 +337,11 @@
 									<td class="keg">
 										
 										
-										<h3><?php echo number_format((($beer['startAmount'] - $beer['remainAmount']) * 128)); ?> fl oz poured</h3>
+										<h3><?php
+											$startAmount = (isset($beer['startAmount']) && is_numeric($beer['startAmount'])) ? (float)$beer['startAmount'] : 0;
+											$remainAmount = (isset($beer['remainAmount']) && is_numeric($beer['remainAmount'])) ? (float)$beer['remainAmount'] : 0;
+											echo number_format(($startAmount - $remainAmount) * 128);
+										?> fl oz poured</h3>
 										<?php 
 											// Code for new kegs that are not full
                                                                                         $tid = $beer['id'];
@@ -347,12 +354,17 @@
                                                                                         $kvol = mysql_fetch_array($kvol);
                                                                                         $kvol = $kvol[0];
                                                                                         $kegImgClass = "";
-                                                                                        if ($beer['startAmount']>=$kvol) {
-                                                                                        $percentRemaining = $beer['remainAmount'] / $beer['startAmount'] * 100;
+                                                                                        $startAmount = (isset($beer['startAmount']) && is_numeric($beer['startAmount'])) ? (float)$beer['startAmount'] : 0;
+                                                                                        $remainAmount = (isset($beer['remainAmount']) && is_numeric($beer['remainAmount'])) ? (float)$beer['remainAmount'] : 0;
+                                                                                        $kegVolume = (isset($kvol) && is_numeric($kvol)) ? (float)$kvol : 0;
+                                                                                        if ($startAmount > 0 && $startAmount >= $kegVolume) {
+                                                                                        $percentRemaining = $remainAmount / $startAmount * 100;
+                                                                                        } else if ($kegVolume > 0) {
+                                                                                        $percentRemaining = $remainAmount / $kegVolume * 100;
                                                                                         } else {
-                                                                                        $percentRemaining =  $beer['remainAmount'] / $kvol * 100;
+                                                                                        $percentRemaining = 0;
                                                                                         }
-											if( $beer['remainAmount'] <= 0 ) {
+											if( $remainAmount <= 0 ) {
 												$kegImgClass = "keg-empty";
 												$percentRemaining = 100; }
 											else if( $percentRemaining < 15 )
@@ -369,7 +381,7 @@
 										<div class="keg-container">
 											<div class="keg-indicator"><div class="keg-full <?php echo $kegImgClass ?>" style="height:<?php echo $percentRemaining; ?>%"></div></div>
 										</div>
-										<h2><?php echo number_format(($beer['remainAmount'] * 128)); ?> fl oz left</h2>
+										<h2><?php echo number_format($remainAmount * 128); ?> fl oz left</h2>
 									</td>
 								<?php } ?>
 							</tr>
