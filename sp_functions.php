@@ -39,8 +39,8 @@
 		return $url;
 	}
 
-	// Single filename inside usr/. Rejects directory traversal.
-	function sp_usr_file($name) {
+	// Single path segment inside usr/. Rejects directory traversal.
+	function sp_usr_name($name) {
 		$name = (string)$name;
 		if ($name === '' || $name === '.' || $name === '..') {
 			return '';
@@ -51,7 +51,43 @@
 		if (preg_match('/[\x00-\x1F\x7F]/', $name)) {
 			return '';
 		}
+		return $name;
+	}
+
+	// Single filename inside usr/. Rejects directory traversal.
+	function sp_usr_file($name) {
+		$name = sp_usr_name($name);
+		if ($name === '') {
+			return '';
+		}
 		return 'usr/' . $name;
+	}
+
+	// Recipes folder name inside usr/. Missing or unsafe values use recipes.
+	function sp_recipes_dir($configured) {
+		$name = sp_usr_name(trim((string)$configured));
+		if ($name === '') {
+			return 'recipes';
+		}
+		return $name;
+	}
+
+	// Recipe href: http(s) URL, or a filename resolved under usr/<recipes dir>/.
+	// javascript:, other schemes, and path traversal become an empty string.
+	function sp_recipe_href($link, $recipesDir) {
+		$link = trim((string)$link);
+		if ($link === '' || preg_match('/[\x00-\x1F\x7F]/', $link)) {
+			return '';
+		}
+		if (preg_match('/\A[a-z][a-z0-9+.-]*:/i', $link) || strncmp($link, '//', 2) === 0) {
+			return sp_href($link);
+		}
+		$dir = sp_recipes_dir($recipesDir);
+		$file = sp_usr_name($link);
+		if ($file === '') {
+			return '';
+		}
+		return 'usr/' . rawurlencode($dir) . '/' . rawurlencode($file);
 	}
 
 	function sp_open_csv($path) {

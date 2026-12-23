@@ -45,7 +45,11 @@ __Requires__:
 
 __Setup__:
 
-Copy the all the files into your webserver directroy (i.e. htdocs).  Then copy the files in the 'example' folder to the 'usr' folder.  This will product a working Simply Pints System.  Modify the config.csv,  beers.csv, and beer_history.csv as desired. 
+Copy the all the files into your webserver directroy (i.e. htdocs).  Then copy the files in the 'example' folder to the 'usr' folder.  This will product a working Simply Pints System.  Modify the config.csv,  beers.csv, and beer_history.csv as desired.
+
+Recipe files live in `usr/recipes/` by default. Put recipe files in that folder, then set the `RecipeLink` column in `beers.csv` or `beer_history.csv` to the filename (for example `good-beer.html`). A full `http://` or `https://` URL is also accepted. Leave `RecipeLink` blank when a beer has no recipe. Older CSV files without the `RecipeLink` column still load.
+
+`RecipesPath` in `configs.csv` is the folder name inside `usr/` (default `recipes`). If that row is missing, SimplePints uses `recipes`. 
 
 __Known Bugs:__
 
@@ -55,6 +59,9 @@ __Known Bugs:__
 
 __Version History:__
 
+	version 03.1
+		- Added RecipeLink column and RecipesPath config
+		- Recipe files live in usr/recipes/
 	version 03.0
 		- Added Pint Log.  A second webpage to show past beers
 		- Fixed SRM > 40 color image

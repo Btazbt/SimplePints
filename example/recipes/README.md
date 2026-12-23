@@ -1,0 +1,1 @@
+Put recipe files in this folder. In beers.csv or beer_history.csv, set RecipeLink to the filename, such as good-beer.html. A full http:// or https:// URL also works. Leave RecipeLink blank when a beer has no recipe.
