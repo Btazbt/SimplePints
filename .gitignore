@@ -1,4 +1,7 @@
 php_error.log
 usr/*
+!usr/recipes/
+usr/recipes/*
+!usr/recipes/.gitkeep
 php_error.log
 versions/*

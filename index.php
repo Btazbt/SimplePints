@@ -37,6 +37,8 @@
 	$BeerLabelSize = 19;
 	$UseBeerHistory = 20;
 	// Row 21 is beerhistoryFile (beer_history.csv), read by position.
+	$RecipesPath = 22;
+	// Row 22 is RecipesPath (recipes), a folder name inside usr/.
 
 
 	//require_once __DIR__.'/includes/config.php';
@@ -88,6 +90,7 @@
 				"srm" => sp_col($data, 7),
 				"ibu" => sp_col($data, 8),
 				"label" => sp_col($data, 9),
+				"recipeLink" => sp_col($data, 10),
 				//"startAmount" => $data[8],
 				//"amountPoured" => $data[9],
 				//"remainAmount" => $data[10],
@@ -276,6 +279,15 @@
 									<h1><?php echo e($beer['beername']); ?></h1>
 									<h2 class="subhead"><?php echo e(str_replace("_","",$beer['style'])); ?></h2>
 									<p><?php echo e($beer['notes']); ?></p>
+									<?php
+										$recipeHref = sp_recipe_href(
+											isset($beer['recipeLink']) ? $beer['recipeLink'] : '',
+											isset($config[$RecipesPath]) ? $config[$RecipesPath] : ''
+										);
+										if ($recipeHref !== '') {
+											echo '<p class="recipe-link"><a href="' . e($recipeHref) . '" target="_blank" rel="noopener noreferrer">Recipe</a></p>';
+										}
+									?>
 								</td>
 							
 								<?php if(($config[$ShowAbvCol]) && ($config[$ShowAbvImg])){ ?>

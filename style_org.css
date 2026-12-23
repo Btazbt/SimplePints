@@ -171,6 +171,12 @@ table .subhead{
 	font-size: .9em;
 	text-align:left;
 }
+table p.recipe-link{
+	margin-top: 8px;
+}
+table p.recipe-link a{
+	color: #FFFFFF;
+}
 
 .altrow{
 	background-color: rgba(153,153,153,.23);
