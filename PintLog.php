@@ -30,6 +30,8 @@
 	$beersHistoryFile = 21;
 	$RecipesPath = 22;
 	// Row 22 is RecipesPath (recipes), a folder name inside usr/.
+	$LinkColor = 23;
+	// Row 23 is LinkColor, a CSS color for hyperlinks. Blank keeps current colors.
 
 
 	//require_once __DIR__.'/includes/config.php';
@@ -109,6 +111,7 @@
 		<?php if($config[$UseHighResolution]) { ?>
 			<link rel="stylesheet" type="text/css" href="high-res.css">
 		<?php } ?>
+		<?php echo sp_link_color_style(isset($config[$LinkColor]) ? $config[$LinkColor] : ''); ?>
 		
 		<link rel="shortcut icon" href="img/pint.ico">
 	</head> 

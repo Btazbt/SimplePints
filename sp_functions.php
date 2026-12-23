@@ -148,6 +148,150 @@
 		return '0';
 	}
 
+	// CSS named colors plus transparent. Used only as a whitelist for LinkColor.
+	function sp_css_named_color($name) {
+		static $named = null;
+		if ($named === null) {
+			$named = array_fill_keys(array(
+				'aliceblue', 'antiquewhite', 'aqua', 'aquamarine', 'azure', 'beige', 'bisque',
+				'black', 'blanchedalmond', 'blue', 'blueviolet', 'brown', 'burlywood',
+				'cadetblue', 'chartreuse', 'chocolate', 'coral', 'cornflowerblue', 'cornsilk',
+				'crimson', 'cyan', 'darkblue', 'darkcyan', 'darkgoldenrod', 'darkgray',
+				'darkgreen', 'darkgrey', 'darkkhaki', 'darkmagenta', 'darkolivegreen',
+				'darkorange', 'darkorchid', 'darkred', 'darksalmon', 'darkseagreen',
+				'darkslateblue', 'darkslategray', 'darkslategrey', 'darkturquoise',
+				'darkviolet', 'deeppink', 'deepskyblue', 'dimgray', 'dimgrey', 'dodgerblue',
+				'firebrick', 'floralwhite', 'forestgreen', 'fuchsia', 'gainsboro',
+				'ghostwhite', 'gold', 'goldenrod', 'gray', 'green', 'greenyellow', 'grey',
+				'honeydew', 'hotpink', 'indianred', 'indigo', 'ivory', 'khaki', 'lavender',
+				'lavenderblush', 'lawngreen', 'lemonchiffon', 'lightblue', 'lightcoral',
+				'lightcyan', 'lightgoldenrodyellow', 'lightgray', 'lightgreen', 'lightgrey',
+				'lightpink', 'lightsalmon', 'lightseagreen', 'lightskyblue', 'lightslategray',
+				'lightslategrey', 'lightsteelblue', 'lightyellow', 'lime', 'limegreen',
+				'linen', 'magenta', 'maroon', 'mediumaquamarine', 'mediumblue',
+				'mediumorchid', 'mediumpurple', 'mediumseagreen', 'mediumslateblue',
+				'mediumspringgreen', 'mediumturquoise', 'mediumvioletred', 'midnightblue',
+				'mintcream', 'mistyrose', 'moccasin', 'navajowhite', 'navy', 'oldlace',
+				'olive', 'olivedrab', 'orange', 'orangered', 'orchid', 'palegoldenrod',
+				'palegreen', 'paleturquoise', 'palevioletred', 'papayawhip', 'peachpuff',
+				'peru', 'pink', 'plum', 'powderblue', 'purple', 'rebeccapurple', 'red',
+				'rosybrown', 'royalblue', 'saddlebrown', 'salmon', 'sandybrown', 'seagreen',
+				'seashell', 'sienna', 'silver', 'skyblue', 'slateblue', 'slategray',
+				'slategrey', 'snow', 'springgreen', 'steelblue', 'tan', 'teal', 'thistle',
+				'tomato', 'transparent', 'turquoise', 'violet', 'wheat', 'white',
+				'whitesmoke', 'yellow', 'yellowgreen'
+			), true);
+		}
+		$name = strtolower((string)$name);
+		return isset($named[$name]) ? $name : '';
+	}
+
+	function sp_css_channel_ok($token, $allowPercent) {
+		$token = (string)$token;
+		if (preg_match('/\A[0-9]{1,3}(?:\.[0-9]+)?\z/', $token)) {
+			$n = (float)$token;
+			return is_finite($n) && $n >= 0 && $n <= 255;
+		}
+		if ($allowPercent && preg_match('/\A[0-9]{1,3}(?:\.[0-9]+)?%\z/', $token)) {
+			$n = (float)$token;
+			return is_finite($n) && $n >= 0 && $n <= 100;
+		}
+		return false;
+	}
+
+	function sp_css_alpha_ok($token) {
+		$token = (string)$token;
+		if (preg_match('/\A(?:0|1|0?\.[0-9]+|1\.0+)\z/', $token)) {
+			$n = (float)$token;
+			return is_finite($n) && $n >= 0 && $n <= 1;
+		}
+		if (preg_match('/\A[0-9]{1,3}(?:\.[0-9]+)?%\z/', $token)) {
+			$n = (float)$token;
+			return is_finite($n) && $n >= 0 && $n <= 100;
+		}
+		return false;
+	}
+
+	function sp_css_hue_ok($token) {
+		return (bool)preg_match('/\A-?[0-9]+(?:\.[0-9]+)?(?:deg|rad|grad|turn)?\z/i', (string)$token);
+	}
+
+	function sp_css_percent_ok($token) {
+		$token = (string)$token;
+		if (!preg_match('/\A[0-9]{1,3}(?:\.[0-9]+)?%\z/', $token)) {
+			return false;
+		}
+		$n = (float)$token;
+		return is_finite($n) && $n >= 0 && $n <= 100;
+	}
+
+	// rgb()/rgba()/hsl()/hsla() with 3 or 4 numeric components. Rejects leftover punctuation.
+	function sp_css_func_color($value) {
+		if (!preg_match('/\A(rgba?|hsla?)\((.*)\)\z/i', $value, $m)) {
+			return '';
+		}
+		$fn = strtolower($m[1]);
+		$inner = trim($m[2]);
+		if ($inner === '' || strpbrk($inner, '(){};:<>@\\\'"`') !== false) {
+			return '';
+		}
+		if (preg_match('/[\x00-\x1F\x7F]/', $inner)) {
+			return '';
+		}
+		$inner = str_replace(',', ' ', $inner);
+		$inner = str_replace('/', ' ', $inner);
+		$parts = preg_split('/\s+/', trim($inner));
+		if (!is_array($parts) || (count($parts) !== 3 && count($parts) !== 4)) {
+			return '';
+		}
+		$isRgb = ($fn === 'rgb' || $fn === 'rgba');
+		if ($isRgb) {
+			if (!sp_css_channel_ok($parts[0], true) || !sp_css_channel_ok($parts[1], true) || !sp_css_channel_ok($parts[2], true)) {
+				return '';
+			}
+		} else {
+			if (!sp_css_hue_ok($parts[0]) || !sp_css_percent_ok($parts[1]) || !sp_css_percent_ok($parts[2])) {
+				return '';
+			}
+		}
+		if (count($parts) === 4 && !sp_css_alpha_ok($parts[3])) {
+			return '';
+		}
+		return strtolower($fn) . '(' . implode(', ', $parts) . ')';
+	}
+
+	// Safe CSS color for LinkColor. Empty string means keep the current link styling.
+	function sp_css_color($value) {
+		$value = trim((string)$value);
+		if ($value === '' || strlen($value) > 64) {
+			return '';
+		}
+		if (preg_match('/[\x00-\x1F\x7F]/', $value)) {
+			return '';
+		}
+		if (preg_match('/\A[A-Za-z]+\z/', $value)) {
+			return sp_css_named_color($value);
+		}
+		if (preg_match('/\A#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})\z/', $value)) {
+			return $value;
+		}
+		return sp_css_func_color($value);
+	}
+
+	// Style tag that recolors every hyperlink. Empty when the color is missing or invalid.
+	function sp_link_color_style($configured) {
+		$color = sp_css_color($configured);
+		if ($color === '') {
+			return '';
+		}
+		$safe = e($color);
+		return '<style type="text/css">'
+			. 'a,a:link,a:visited,a:hover,a:active,'
+			. 'table p.recipe-link a,table p.recipe-link a:link,table p.recipe-link a:visited,'
+			. 'table p.recipe-link a:hover,table p.recipe-link a:active{color:' . $safe . ';}'
+			. '</style>';
+	}
+
 	function sp_col($data, $index) {
 		return (isset($data[$index]) ? $data[$index] : '');
 	}

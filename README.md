@@ -51,6 +51,8 @@ Recipe files live in `usr/recipes/` by default. Put recipe files in that folder,
 
 `RecipesPath` in `configs.csv` is the folder name inside `usr/` (default `recipes`). If that row is missing, SimplePints uses `recipes`. 
 
+`LinkColor` in `configs.csv` is a CSS color for hyperlinks, including recipe links (for example `yellow` or `#ffff00`). Leave it blank to keep the current link colors. If that row is missing, SimplePints keeps the current link colors. Quote values that contain commas, such as `"rgb(255, 255, 0)"`.
+
 __Known Bugs:__
 
 	All versions:
@@ -59,6 +61,8 @@ __Known Bugs:__
 
 __Version History:__
 
+	version 03.2
+		- Added LinkColor config for hyperlink colors
 	version 03.1
 		- Added RecipeLink column and RecipesPath config
 		- Recipe files live in usr/recipes/

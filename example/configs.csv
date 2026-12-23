@@ -21,3 +21,4 @@ BeerLabelSize,150,
 UseBeerHistory ,1,true/false
 beerhistoryFile,beer_history.csv,
 RecipesPath,recipes,folder in usr for recipe files
+LinkColor,,CSS color for hyperlinks; blank keeps current colors
