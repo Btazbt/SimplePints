@@ -53,6 +53,8 @@ Recipe files live in `usr/recipes/` by default. Put recipe files in that folder,
 
 `LinkColor` in `configs.csv` is a CSS color for hyperlinks, including recipe links (for example `yellow` or `#ffff00`). Leave it blank to keep the current link colors. If that row is missing, SimplePints keeps the current link colors. Quote values that contain commas, such as `"rgb(255, 255, 0)"`.
 
+Click a beer label image on the tap list or Pint Log to open the full-size image in a new tab.
+
 __Known Bugs:__
 
 	All versions:
@@ -61,6 +63,8 @@ __Known Bugs:__
 
 __Version History:__
 
+	version 03.3
+		- Beer label images open the full-size image in a new tab
 	version 03.2
 		- Added LinkColor config for hyperlink colors
 	version 03.1

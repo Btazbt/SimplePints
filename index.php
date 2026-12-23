@@ -220,9 +220,7 @@
 									<td class="tap-num">
 										<span class="tapcircle"><?php echo $i; ?></span>
                                         <?php if($config[$ShowBeerLabel]){ 
-                                        	echo '<img src="';
-											echo e(sp_usr_file($beer['label'])); 
-											echo '" height="' . sp_label_height($config, $BeerLabelSize) . '" alt="Beerl Label">';
+                                        	echo sp_beer_label_html($beer['label'], sp_label_height($config, $BeerLabelSize));
 										}?>
 									</td>
 								<?php } ?>
