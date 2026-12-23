@@ -208,11 +208,7 @@
 									<td class="tap-num">
 										<span class="tapcircle"><?php echo $beer['BatchNumber']; ?></span>
                                         <?php if($config[$ShowBeerLabel]){ 
-                                        	
-											echo '<img src="';
-											echo $usrPath.$beer['label']; 
-											echo '" height="'.$config[$BeerLabelSize].'" alt="Beerl Label">';
-											
+                                        	echo sp_beer_label_html($beer['label'], sp_label_height($config, $BeerLabelSize));
 										}?>
 									</td>
 								<?php } ?>

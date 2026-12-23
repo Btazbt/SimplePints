@@ -177,6 +177,21 @@ table p.recipe-link{
 table p.recipe-link a{
 	color: #FFFFFF;
 }
+a.beer-label,
+a.beer-label:link,
+a.beer-label:visited,
+a.beer-label:hover,
+a.beer-label:active{
+	display: inline-block;
+	line-height: 0;
+	text-decoration: none;
+	border: 0;
+	background: none;
+}
+a.beer-label img{
+	border: 0;
+	vertical-align: middle;
+}
 
 .altrow{
 	background-color: rgba(153,153,153,.23);

@@ -63,6 +63,33 @@
 		return 'usr/' . $name;
 	}
 
+	// Beer label href under usr/. Encodes spaces and special characters.
+	// Empty when the filename is missing or unsafe.
+	function sp_label_href($name) {
+		$file = sp_usr_name(trim((string)$name));
+		if ($file === '') {
+			return '';
+		}
+		return 'usr/' . rawurlencode($file);
+	}
+
+	// Beer label image. When the filename is a safe usr/ file, wrap it in a
+	// new-tab link to the full-size image. Empty or unsafe names stay unlinked.
+	function sp_beer_label_html($label, $height) {
+		$height = (int)$height;
+		if ($height <= 0) {
+			$height = 200;
+		}
+		$href = sp_label_href($label);
+		$img = '<img src="' . e($href !== '' ? $href : sp_usr_file($label)) . '" height="' . e($height) . '" alt="Beerl Label">';
+		if ($href === '') {
+			return $img;
+		}
+		return '<a class="beer-label" href="' . e($href) . '" target="_blank" rel="noopener noreferrer" title="View larger beer label">'
+			. $img
+			. '</a>';
+	}
+
 	// Recipes folder name inside usr/. Missing or unsafe values use recipes.
 	function sp_recipes_dir($configured) {
 		$name = sp_usr_name(trim((string)$configured));
